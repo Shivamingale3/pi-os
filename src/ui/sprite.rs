@@ -95,9 +95,9 @@ impl Pack {
 /// RGBA (straight alpha, 0 or 255) → a premultiplied pixmap.
 fn pixmap(w: u32, h: u32, rgba: Vec<u8>) -> Option<Pixmap> {
     let mut px = rgba;
-    for p in px.chunks_exact_mut(4) {
+    for p in px.as_chunks_mut::<4>().0 {
         if p[3] == 0 {
-            p.copy_from_slice(&[0, 0, 0, 0]);
+            *p = [0; 4];
         }
     }
     Pixmap::from_vec(px, IntSize::from_wh(w, h)?)
