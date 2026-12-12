@@ -182,6 +182,8 @@ pub fn run(o: Options, fonts: &Fonts) -> Result<()> {
     let mut fired: Option<Instant> = None;
     let mut taps = Taps::default();
     let mut last_touch = Instant::now();
+    // when this stretch of Claude's work began (for Start after: Now)
+    let mut work_since: Option<Instant> = None;
     let mut dark = false;
     let mut dark_fetch: Option<Instant> = None;
     let mut swallow = false; // the touch that woke the screen does nothing else
@@ -292,7 +294,12 @@ pub fn run(o: Options, fonts: &Fonts) -> Result<()> {
         // Claude at work: the screensaver after its idle time (it wins over dark and night);
         // when the work ends, Home, which then follows its own timers from now
         let saver = claude_working(&app) && !booting;
-        if saver && app.screen() != Screen::Saver && now - last_touch >= app.prefs.saver.after() {
+        work_since = if saver { work_since.or(Some(now)) } else { None };
+        let touched = work_since.is_some_and(|t| last_touch > t);
+        if saver
+            && app.screen() != Screen::Saver
+            && now - last_touch >= app.prefs.saver.wait(touched)
+        {
             if dark {
                 dark = false;
                 light.set(true);
