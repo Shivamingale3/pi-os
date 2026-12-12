@@ -33,9 +33,10 @@ TasksMax=64
 NoNewPrivileges=yes
 CapabilityBoundingSet=
 ProtectSystem=strict
-# Claude Code keeps its state in the user's home ('-': fine if missing); nothing else there is writable
+# Claude Code keeps its state in the user's home ('-': fine if missing); nothing else there is
+# writable. /home/%i, not %h: in a system unit %h is root's home, whatever User= says
 ProtectHome=read-only
-ReadWritePaths=%h/.claude -%h/.claude.json -%h/.cache -%h/.local/state
+ReadWritePaths=/home/%i/.claude -/home/%i/.claude.json -/home/%i/.cache -/home/%i/.local/state
 PrivateTmp=yes
 PrivateDevices=yes
 ProtectKernelTunables=yes
