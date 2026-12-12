@@ -3460,6 +3460,7 @@ pub fn settings(f: &Fonts, ring: &ring::Settings, prefs: &Prefs) -> Tree {
             "Screensaver",
             match prefs.saver.kind {
                 super::saver_prefs::Kind::Off => "off".to_string(),
+                k if prefs.saver.after().is_zero() => format!("{} · at once", k.label()),
                 k => format!(
                     "{} · after {}",
                     k.label(),

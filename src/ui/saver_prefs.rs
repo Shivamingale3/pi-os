@@ -3,13 +3,16 @@
 //! often the Claude one reads usage.
 //! Saved with the other screen settings (prefs.rs), as `saver*` lines.
 
-/// "Start after" steps, minutes without a touch.
-pub const AFTER: [u32; 5] = [1, 2, 5, 10, 15];
+/// "Start after" steps, minutes without a touch (0 = "Now": as soon as Claude works).
+pub const AFTER: [u32; 6] = [0, 1, 2, 5, 10, 15];
+/// With "Now", after a touch during the work: back after this long without one (a tap must
+/// leave the panel usable, not bring the screensaver straight back).
+pub const NOW_AFTER_TOUCH: std::time::Duration = std::time::Duration::from_secs(60);
 /// "Usage refresh" steps, minutes (only while the Claude screensaver shows).
 pub const USAGE_EVERY: [u32; 4] = [1, 2, 5, 10];
 /// "Keep after work" steps, seconds: Claude Code goes idle for a moment between steps of one
 /// task; the screensaver (and the ring's beat) stays that long after the last working moment.
-pub const KEEP: [u32; 4] = [0, 30, 60, 120];
+pub const KEEP: [u32; 6] = [0, 30, 60, 120, 300, 600];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
@@ -49,7 +52,7 @@ impl Default for SaverPrefs {
     fn default() -> Self {
         SaverPrefs {
             kind: Kind::Claude,
-            after: 1,       // 2 min
+            after: 2,       // 2 min
             usage_every: 1, // 2 min
             keep: 2,        // 1 min
         }
@@ -91,6 +94,17 @@ impl SaverPrefs {
         )
     }
 
+    /// How long without a touch before the screensaver starts; `touched` = there was a touch
+    /// since this stretch of work began.
+    pub fn wait(&self, touched: bool) -> std::time::Duration {
+        let after = self.after();
+        if after.is_zero() && touched {
+            NOW_AFTER_TOUCH
+        } else {
+            after
+        }
+    }
+
     pub fn keep(&self) -> std::time::Duration {
         std::time::Duration::from_secs(KEEP[self.keep.min(KEEP.len() - 1)] as u64)
     }
@@ -104,7 +118,10 @@ impl SaverPrefs {
     }
 
     pub fn after_label(&self) -> String {
-        format!("{} min", AFTER[self.after.min(AFTER.len() - 1)])
+        match AFTER[self.after.min(AFTER.len() - 1)] {
+            0 => "Now".into(),
+            m => format!("{m} min"),
+        }
     }
 
     pub fn usage_label(&self) -> String {
@@ -172,6 +189,22 @@ mod tests {
         assert_eq!(p.after(), std::time::Duration::from_secs(15 * 60));
         assert_eq!(p.usage_every(), std::time::Duration::from_secs(60));
         assert_eq!(p.keep_label(), "1 min");
+        let mut now = SaverPrefs::default();
+        now.apply(Change::After(-5));
+        assert_eq!(now.after_label(), "Now");
+        assert!(now.wait(false).is_zero(), "at once when the work starts");
+        assert_eq!(
+            now.wait(true),
+            NOW_AFTER_TOUCH,
+            "a tap keeps the panel usable"
+        );
+        assert_eq!(p.wait(true), p.after());
+        let mut long = SaverPrefs::default();
+        long.apply(Change::Keep(9));
+        assert_eq!(
+            (long.keep_label(), long.keep().as_secs()),
+            ("10 min".into(), 600)
+        );
         p.apply(Change::Keep(-1));
         assert_eq!((p.keep_label(), p.keep().as_secs()), ("30 s".into(), 30));
         p.apply(Change::Keep(-5));
