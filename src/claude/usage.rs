@@ -49,7 +49,11 @@ impl Calendar for Local {
         unsafe {
             libc::localtime_r(&t, &mut tm);
         }
-        (tm.tm_year + 1900, tm.tm_mon.max(0) as u32, tm.tm_mday.max(1) as u32)
+        (
+            tm.tm_year + 1900,
+            tm.tm_mon.max(0) as u32,
+            tm.tm_mday.max(1) as u32,
+        )
     }
 
     fn at(&self, year: i32, month: u32, day: u32, hour: u32, minute: u32) -> Option<i64> {

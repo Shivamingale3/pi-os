@@ -44,7 +44,9 @@ pub fn wanted(path: &Path, now: SystemTime) -> Option<Duration> {
     if !meta.is_file() || meta.len() > 32 {
         return None;
     }
-    let age = now.duration_since(meta.modified().ok()?).unwrap_or_default();
+    let age = now
+        .duration_since(meta.modified().ok()?)
+        .unwrap_or_default();
     if age > WANT_FRESH {
         return None;
     }

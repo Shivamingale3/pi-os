@@ -134,7 +134,10 @@ mod tests {
     #[test]
     fn steps_labels_and_lines() {
         let mut p = SaverPrefs::default();
-        assert_eq!((p.after_label(), p.usage_label()), ("2 min".into(), "2 min".into()));
+        assert_eq!(
+            (p.after_label(), p.usage_label()),
+            ("2 min".into(), "2 min".into())
+        );
         for _ in 0..9 {
             p.apply(Change::After(1));
             p.apply(Change::UsageEvery(-1));

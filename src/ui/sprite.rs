@@ -276,7 +276,19 @@ const BUILTIN: [[&str; 16]; 4] = {
         let t = ROBOT_TOP;
         let eyes = if blink { "..GKKKKKKKKKKGg." } else { t[5] };
         [
-            t[0], t[1], t[2], t[3], t[4], eyes, t[6], t[7], t[8], t[9], t[10], t[11], t[12],
+            t[0],
+            t[1],
+            t[2],
+            t[3],
+            t[4],
+            eyes,
+            t[6],
+            t[7],
+            t[8],
+            t[9],
+            t[10],
+            t[11],
+            t[12],
             "...gOOOOOOOOg...",
             "....OOOOOOOO....",
             legs,

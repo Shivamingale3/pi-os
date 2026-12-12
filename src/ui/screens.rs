@@ -3500,7 +3500,12 @@ pub fn settings(f: &Fonts, ring: &ring::Settings, prefs: &Prefs) -> Tree {
         b.text(
             tile,
             "summary",
-            Rect::new(inner.x, top + size::TITLE.1 + MIN_GAP, inner.w, size::BODY.1),
+            Rect::new(
+                inner.x,
+                top + size::TITLE.1 + MIN_GAP,
+                inner.w,
+                size::BODY.1,
+            ),
             &sub,
             body(),
             INK3,

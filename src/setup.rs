@@ -443,7 +443,10 @@ mod tests {
             "MemoryMax=320M",
             "CPUQuota=50%",
         ] {
-            assert!(claude.lines().any(|l| l == line), "claude unit lacks {line}");
+            assert!(
+                claude.lines().any(|l| l == line),
+                "claude unit lacks {line}"
+            );
         }
         // setup leaves the screen's boot state to the user
         let src = include_str!("setup.rs");

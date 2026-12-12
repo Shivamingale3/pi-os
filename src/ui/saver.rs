@@ -125,7 +125,8 @@ pub fn claude_saver(
     at: &dyn Fn(i64) -> (String, String),
 ) -> Tree {
     let mut b = B::new(f);
-    let head = b.t.add(None, "header", Rect::new(M, M, WIDTH, 22.0), Paint::None);
+    let head =
+        b.t.add(None, "header", Rect::new(M, M, WIDTH, 22.0), Paint::None);
     b.t.add(
         Some(head),
         "dot",
@@ -232,8 +233,18 @@ pub fn settings_screen(f: &Fonts, p: &Prefs, status: &str) -> Tree {
         row_y(2),
         "Usage refresh",
         &sp.usage_label(),
-        step(sp.usage_every, USAGE_EVERY.len(), -1, saver_prefs::Change::UsageEvery),
-        step(sp.usage_every, USAGE_EVERY.len(), 1, saver_prefs::Change::UsageEvery),
+        step(
+            sp.usage_every,
+            USAGE_EVERY.len(),
+            -1,
+            saver_prefs::Change::UsageEvery,
+        ),
+        step(
+            sp.usage_every,
+            USAGE_EVERY.len(),
+            1,
+            saver_prefs::Change::UsageEvery,
+        ),
     );
     settings_note(&mut b, row_y(3), status);
     settings_note(
@@ -294,7 +305,10 @@ mod tests {
         assert_eq!(left(0, 0), "under a minute");
         assert_eq!(window_note(None, true, 0, &utc_at), "–");
         let late = i64::MAX / 2;
-        assert_eq!(window_note(u.session.as_ref(), true, late, &utc_at), "resetting");
+        assert_eq!(
+            window_note(u.session.as_ref(), true, late, &utc_at),
+            "resetting"
+        );
     }
 
     #[test]
@@ -304,7 +318,13 @@ mod tests {
         let long = "a-very-long-project-folder-name-that-goes-on".to_string();
         for n in [1usize, 2, 3, 4, 5, 12] {
             let names: Vec<String> = (0..n)
-                .map(|i| if i % 2 == 0 { long.clone() } else { format!("p{i}") })
+                .map(|i| {
+                    if i % 2 == 0 {
+                        long.clone()
+                    } else {
+                        format!("p{i}")
+                    }
+                })
                 .collect();
             let frames: Vec<Option<Frame>> = (0..n).map(|i| robot.frame(0, i as u64)).collect();
             for u in [None, Some(usage(0.0)), Some(usage(100.0))] {

@@ -49,7 +49,10 @@ impl ClaudeLink {
         if let Err(e) = std::fs::write(&self.want, format!("{}\n", every.as_secs()))
             && !self.warned
         {
-            eprintln!("pios ui: {}: {e} (usage stays as last read)", self.want.display());
+            eprintln!(
+                "pios ui: {}: {e} (usage stays as last read)",
+                self.want.display()
+            );
             self.warned = true;
         }
     }
@@ -100,7 +103,11 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&wp).unwrap(), "120\n");
         std::fs::write(&wp, "x").unwrap();
         link.want(Duration::from_secs(120), now + Duration::from_secs(5));
-        assert_eq!(std::fs::read_to_string(&wp).unwrap(), "x", "renewed every 30 s");
+        assert_eq!(
+            std::fs::read_to_string(&wp).unwrap(),
+            "x",
+            "renewed every 30 s"
+        );
         link.renew();
         link.want(Duration::from_secs(60), now + Duration::from_secs(6));
         assert_eq!(std::fs::read_to_string(&wp).unwrap(), "60\n");

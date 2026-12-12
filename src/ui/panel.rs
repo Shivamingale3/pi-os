@@ -162,7 +162,9 @@ pub fn run(o: Options, fonts: &Fonts) -> Result<()> {
     let pack = o.mascots.as_deref().and_then(super::sprite::Pack::load_dir);
     let kind = pack.as_ref().map_or("built-in", |_| "sprite pack");
     eprintln!("pios ui: screensaver mascots: {kind}");
-    app.sprites = Some(std::sync::Arc::new(pack.unwrap_or_else(super::sprite::Pack::builtin)));
+    app.sprites = Some(std::sync::Arc::new(
+        pack.unwrap_or_else(super::sprite::Pack::builtin),
+    ));
     let mut link = ClaudeLink::new(o.claude_state.clone(), o.claude_want.clone());
     let ring_state: super::ring::Shared =
         std::sync::Arc::new(std::sync::Mutex::new(super::ring::State {
