@@ -6,7 +6,9 @@
 //! A tap brightens its target for a moment, then opens where it points. A hold target (Restart)
 //! ignores taps: it fires after HOLD of pressing still, and lifting or sliding away cancels it.
 //! Backlight: off after `idle` without a touch (and back to Home); the first touch on a dark
-//! screen only wakes it.
+//! screen only wakes it. While a Claude Code session works (and Settings → Screensaver says
+//! Claude), the screensaver takes over after its own idle time, even from a dark screen or the
+//! night face; a touch goes back to Home, and so does the end of the work.
 
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -15,6 +17,7 @@ use super::app::{App, Screen};
 use super::canvas::{Canvas, Fonts, rounded};
 use super::fb::Framebuffer;
 use super::layout::{self, Nav, Paint, Tree};
+use super::saver_link::{ClaudeLink, claude_working};
 use super::theme;
 use super::touch::{Calibration, Event, Taps, Touch};
 use crate::error::Result;
@@ -102,6 +105,11 @@ pub struct Options {
     pub ring_channel: u32,
     /// where the screen keeps its settings (the LED ring's choices)
     pub state_dir: Option<PathBuf>,
+    /// `pios claude-watch`'s state file, and the file that asks it for usage
+    pub claude_state: PathBuf,
+    pub claude_want: PathBuf,
+    /// a folder of mascot GIFs for the screensaver (else the built-in robot)
+    pub mascots: Option<PathBuf>,
 }
 
 fn poll_touch(fd: Option<i32>, timeout: Duration) {
@@ -151,6 +159,13 @@ pub fn run(o: Options, fonts: &Fonts) -> Result<()> {
     app.prefs = super::prefs::Prefs::load(app.prefs_path.as_deref());
     super::set_clock24(app.prefs.clock24);
     app.alert_sync = true; // the agent gets the alert settings at every start
+    let pack = o.mascots.as_deref().and_then(super::sprite::Pack::load_dir);
+    let kind = pack.as_ref().map_or("built-in", |_| "sprite pack");
+    eprintln!("pios ui: screensaver mascots: {kind}");
+    app.sprites = Some(std::sync::Arc::new(
+        pack.unwrap_or_else(super::sprite::Pack::builtin),
+    ));
+    let mut link = ClaudeLink::new(o.claude_state.clone(), o.claude_want.clone());
     let ring_state: super::ring::Shared =
         std::sync::Arc::new(std::sync::Mutex::new(super::ring::State {
             status: theme::Status::Unknown,
@@ -161,6 +176,7 @@ pub fn run(o: Options, fonts: &Fonts) -> Result<()> {
             preview: None,
             night: None,
             shutdown: None,
+            claude: false,
         }));
     super::ring::spawn(o.ring_device.clone(), o.ring_channel, ring_state.clone());
     let mut fired: Option<Instant> = None;
@@ -185,6 +201,7 @@ pub fn run(o: Options, fonts: &Fonts) -> Result<()> {
             app.update(&o.socket, now);
             dark_fetch = Some(now);
         }
+        link.poll(&mut app, now);
 
         if booting {
             if boot_checked.is_none_or(|t| now - t >= Duration::from_secs(1)) {
@@ -202,6 +219,14 @@ pub fn run(o: Options, fonts: &Fonts) -> Result<()> {
             last_touch = now;
             if booting {
                 continue; // nothing to tap on the boot screen
+            }
+            if app.screen() == Screen::Saver {
+                // a touch on the screensaver only brings Home back
+                if let Event::Down(..) = ev {
+                    app.go(Nav::Home);
+                    swallow = true;
+                }
+                continue;
             }
             if dark {
                 if let Event::Down(..) = ev {
@@ -261,11 +286,38 @@ pub fn run(o: Options, fonts: &Fonts) -> Result<()> {
             r.fired = fired;
             r.preview = app.ring_preview;
             r.night = night.then_some(app.prefs.night_ring);
+            r.claude = claude_working(&app);
+        }
+
+        // Claude at work: the screensaver after its idle time (it wins over dark and night);
+        // when the work ends, Home, which then follows its own timers from now
+        let saver = claude_working(&app) && !booting;
+        if saver && app.screen() != Screen::Saver && now - last_touch >= app.prefs.saver.after() {
+            if dark {
+                dark = false;
+                light.set(true);
+                fb.invalidate();
+                shown = None;
+            }
+            app.go(Nav::Home);
+            app.screen = Some(Screen::Saver);
+            link.renew();
+            pressed = None;
+            holding = None;
+            app.holding = None;
+        } else if !saver && app.screen() == Screen::Saver {
+            app.go(Nav::Home);
+            last_touch = now;
+        }
+        let in_saver = app.screen() == Screen::Saver;
+        if in_saver {
+            link.want(app.prefs.saver.usage_every(), now);
         }
 
         // at night, after a while without a touch, the dim clock; a tap brings Home back
         let screen = app.screen();
         if !dark
+            && !in_saver
             && night
             && screen != Screen::NightFace
             && now - last_touch >= app.prefs.night_after()
@@ -278,7 +330,7 @@ pub fn run(o: Options, fonts: &Fonts) -> Result<()> {
             app.go(Nav::Home);
         }
 
-        if !dark && app.prefs.off_after().is_some_and(|d| now - last_touch >= d) {
+        if !dark && !in_saver && app.prefs.off_after().is_some_and(|d| now - last_touch >= d) {
             dark = true;
             light.set(false);
             app.go(Nav::Home);
@@ -333,6 +385,9 @@ pub fn run(o: Options, fonts: &Fonts) -> Result<()> {
         }
         if holding.is_some() || app.spinning(now) {
             wait = wait.min(HOLD_FRAME);
+        }
+        if app.screen() == Screen::Saver {
+            wait = wait.min(Duration::from_millis(super::sprite::FRAME_MS));
         }
         poll_touch(
             touch.as_ref().map(|t| t.raw_fd()),

@@ -34,6 +34,11 @@ const CHECKS_DIR: &str = "/etc/pios";
 const CHECKS_EXAMPLE: &str = include_str!("../deploy/checks.example");
 /// Installed but never enabled or disabled by setup: the user decides when PiOS takes the panel.
 pub const UI_UNIT: (&str, &str) = ("pios-ui.service", include_str!("../deploy/pios-ui.service"));
+/// The Claude Code watcher: a template, one instance per user (never enabled by setup).
+pub const CLAUDE_UNIT: (&str, &str) = (
+    "pios-claude@.service",
+    include_str!("../deploy/pios-claude@.service"),
+);
 const SUDOERS: &str = include_str!("../deploy/sudoers-pios-deploy");
 
 const UNIT_DIR: &str = "/etc/systemd/system";
@@ -169,7 +174,7 @@ pub fn setup(deploy_key: Option<&Path>) -> Result<()> {
     }
 
     let mut units_changed = false;
-    for (name, body) in UNITS.iter().chain([&UI_UNIT]) {
+    for (name, body) in UNITS.iter().chain([&UI_UNIT, &CLAUDE_UNIT]) {
         units_changed |= write_if_changed(&format!("{UNIT_DIR}/{name}"), body, 0o644)?;
     }
 
@@ -231,6 +236,8 @@ pub fn setup(deploy_key: Option<&Path>) -> Result<()> {
     println!("  pios-agent restarted");
     // the screen only restarts if it's already running (it's never started from here)
     run("systemctl", &["try-restart", "pios-ui.service"])?;
+    // the Claude watcher: only the instances someone enabled
+    let _ = run("systemctl", &["try-restart", "pios-claude@*.service"]);
     Ok(())
 }
 
@@ -249,7 +256,11 @@ pub fn uninstall(keep_data: bool) -> Result<()> {
         ],
     );
     let _ = run("systemctl", &["stop", "pios-helper.service"]);
-    for (name, _) in UNITS.iter().chain([&UI_UNIT]) {
+    for instance in claude_instances() {
+        let _ = run("systemctl", &["disable", "--quiet", "--now", &instance]);
+    }
+    let _ = run("systemctl", &["stop", "pios-claude@*.service"]);
+    for (name, _) in UNITS.iter().chain([&UI_UNIT, &CLAUDE_UNIT]) {
         remove(&format!("{UNIT_DIR}/{name}"));
     }
     let _ = run("systemctl", &["daemon-reload"]);
@@ -290,6 +301,27 @@ pub fn uninstall(keep_data: bool) -> Result<()> {
     Ok(())
 }
 
+/// The enabled instances of the Claude watcher (`pios-claude@USER.service`).
+fn claude_instances() -> Vec<String> {
+    let Ok(dir) = fs::read_dir(format!("{UNIT_DIR}/multi-user.target.wants")) else {
+        return Vec::new();
+    };
+    dir.filter_map(|e| e.ok()?.file_name().into_string().ok())
+        .filter(|n| is_claude_instance(n))
+        .collect()
+}
+
+fn is_claude_instance(name: &str) -> bool {
+    name.strip_prefix("pios-claude@")
+        .and_then(|rest| rest.strip_suffix(".service"))
+        .is_some_and(|user| {
+            !user.is_empty()
+                && user
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))
+        })
+}
+
 fn remove(path: &str) {
     if fs::remove_file(path).is_ok() {
         println!("  removed {path}");
@@ -313,6 +345,15 @@ mod tests {
         assert!(validate_public_key("ssh-ed25519 AAAA\nssh-ed25519 BBBB").is_err());
         assert!(validate_public_key("-----BEGIN OPENSSH PRIVATE KEY-----").is_err());
         assert!(validate_public_key("").is_err());
+    }
+
+    #[test]
+    fn claude_instances_are_recognised() {
+        assert!(is_claude_instance("pios-claude@alice.service"));
+        assert!(is_claude_instance("pios-claude@a.b-c_d.service"));
+        assert!(!is_claude_instance("pios-claude@.service"));
+        assert!(!is_claude_instance("pios-claude@a b.service"));
+        assert!(!is_claude_instance("pios-agent.service"));
     }
 
     #[test]
@@ -379,7 +420,9 @@ mod tests {
             "Environment=PIOS_RING_DEVICE=1f00098000.pwm",
             "Conflicts=tft-btop.service case-ring-breathe.service",
             "MemoryMax=60M",
-            "CPUQuota=10%",
+            "CPUQuota=15%",
+            "RuntimeDirectory=pios-ui",
+            "RuntimeDirectoryMode=0755",
             "DevicePolicy=closed",
             "DeviceAllow=/dev/fb0 rw",
             "PrivateNetwork=yes",
@@ -388,11 +431,29 @@ mod tests {
             assert!(ui.lines().any(|l| l == line), "ui unit lacks {line}");
         }
         assert!(ui.lines().any(|l| l == "WantedBy=multi-user.target"));
+        let claude = CLAUDE_UNIT.1;
+        for line in [
+            "User=%i",
+            "ExecStart=/usr/local/bin/pios claude-watch",
+            "RuntimeDirectory=pios-claude",
+            "NoNewPrivileges=yes",
+            "CapabilityBoundingSet=",
+            "ProtectSystem=strict",
+            "ProtectHome=read-only",
+            "MemoryMax=320M",
+            "CPUQuota=50%",
+        ] {
+            assert!(
+                claude.lines().any(|l| l == line),
+                "claude unit lacks {line}"
+            );
+        }
         // setup leaves the screen's boot state to the user
         let src = include_str!("setup.rs");
         let setup = &src[src.find("pub fn setup").unwrap()..src.find("pub fn uninstall").unwrap()];
         assert!(!setup.contains("\"enable\", \"--quiet\", \"pios-ui"));
         assert!(setup.contains("\"try-restart\", \"pios-ui.service\""));
+        assert!(!setup.contains("\"enable\", \"--quiet\", \"pios-claude"));
         assert!(
             SUDOERS
                 .lines()

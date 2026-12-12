@@ -69,6 +69,8 @@ pub enum Nav {
     Refresh,
     Fans,
     Settings,
+    /// Settings → Screensaver
+    Screensaver,
     /// the LED ring screen
     Ring,
     /// LED ring screen: row (0 good, 1 attention, 2 down, 3 brightness), choice (0–2)
@@ -158,6 +160,8 @@ pub enum Paint {
     RefreshIcon(Rgb),
     /// three short lines: the menu (Settings)
     MenuIcon(Rgb),
+    /// a mascot frame (the screensaver), scaled to fit the box, centred at its bottom
+    Sprite(super::sprite::Frame),
     /// a turning three-quarter ring (Refresh while it fetches); `angle` in degrees
     Spinner {
         angle: f32,
@@ -503,6 +507,7 @@ pub fn render(t: &Tree, c: &mut Canvas) {
                     }
                 }
             }
+            Paint::Sprite(f) => c.sprite(r, &f.0),
             Paint::Spinner { angle, color } => {
                 let (cx, cy, rad) = (r.x + r.w / 2.0, r.cy(), r.w.min(r.h) / 2.0 - 1.5);
                 let pts: Vec<(f32, f32)> = (0..=27)

@@ -114,6 +114,23 @@ The agent decides *what* to send; `pios web`, the only PiOS process with network
   The token reaches `pios web` as a systemd credential and goes to curl on its stdin, never on a
   command line or in a log.
 
+## Claude screensaver
+
+While a Claude Code session on the Pi is actually working (not just open), the screen can show
+an animated screensaver: one mascot per working session (up to 4) with its project's name, and
+the 5-hour and weekly usage. The LED ring beats white while all is well.
+
+- **When**: after the *Start after* time without a touch (Settings → Screensaver: 1–15 min), even
+  over screen-off and the night face. A tap goes Home; when the work ends, Home comes back.
+- **How**: `pios claude-watch` runs as the Claude Code user (`pios-claude@USER.service`, installed
+  by `pios setup` but never enabled: `systemctl enable --now pios-claude@USER`). It reads only
+  Claude Code's per-session status files (`~/.claude/sessions/<pid>.json`, checked against the live
+  process) and writes a small state file for the screen. Usage comes from `claude -p /usage` (no
+  model call), run as that user only while the screensaver shows, at most every *Usage refresh*
+  (1–10 min): PiOS never reads Claude Code's login.
+- **Mascots**: a built-in pixel robot. To use your own, put up to 8 animated GIFs in
+  `/etc/pios/mascot/` (`PIOS_UI_MASCOTS`); each is cropped and scaled to 120 px, at most 64 frames.
+
 ## Screen (in progress)
 
 `pios ui` draws the 480 × 320 screens from the agent's API with **tiny-skia** (anti-aliased 2D) and

@@ -831,6 +831,47 @@ fn worst_events() -> Vec<crate::events::Event> {
 }
 
 /// An app showing `screen` with the named sample (good, attention, down, waiting, worst).
+/// What `pios claude-watch` would report: none (waiting), checking (down), one, three, six.
+fn sample_claude(name: &str) -> Option<crate::claude::state::State> {
+    use crate::claude::state::{Session, State, Usage, Window};
+    let projects: &[&str] = match name {
+        "waiting" => return None,
+        "worst" => &[
+            "an-extremely-long-project-folder-name-for-testing",
+            "notes",
+            "another-quite-long-project-name",
+            "x",
+            "fifth",
+            "sixth",
+        ],
+        "attention" => &["pios", "hub", "notes"],
+        _ => &["pios"],
+    };
+    let window = |pct: f32, in_ms: i64| Window {
+        pct,
+        resets_at: Some(NOW_MS + in_ms),
+    };
+    let (five, week) = match name {
+        "worst" => (100.0, 100.0),
+        "attention" => (92.0, 71.0),
+        _ => (2.0, 43.0),
+    };
+    Some(State {
+        at: NOW_MS,
+        sessions: projects
+            .iter()
+            .map(|p| Session {
+                project: p.to_string(),
+            })
+            .collect(),
+        usage: (name != "down").then(|| Usage {
+            at: NOW_MS,
+            session: Some(window(five, (4 * 60 + 56) * 60_000)),
+            week: Some(window(week, (3 * 24 * 60 + 210) * 60_000)),
+        }),
+    })
+}
+
 pub fn sample_app(name: &str, screen: Screen) -> Option<App> {
     let home = super::sample(name)?;
     let mut a = App::default();
@@ -936,6 +977,8 @@ pub fn sample_app(name: &str, screen: Screen) -> Option<App> {
     {
         a.screen = Some(Screen::Incident(i.incident.id));
     }
+    a.claude = sample_claude(name);
+    a.sprites = Some(std::sync::Arc::new(super::sprite::Pack::builtin()));
     Some(a)
 }
 
@@ -982,9 +1025,15 @@ mod tests {
                     c.pm.save_png(&path).unwrap();
                     continue;
                 }
-                let want = tiny_skia::Pixmap::load_png(&path).unwrap_or_else(|e| {
-                    panic!("{}: {e} (run with UPDATE_GOLDEN=1)", path.display())
-                });
+                let out = Path::new(env!("CARGO_MANIFEST_DIR")).join("target/golden-diff");
+                let Ok(want) = tiny_skia::Pixmap::load_png(&path) else {
+                    // a new screen: its picture goes to target/golden-diff for review
+                    std::fs::create_dir_all(&out).unwrap();
+                    c.pm.save_png(out.join(format!("{s}-{sample}.png")))
+                        .unwrap();
+                    failures.push(format!("{s}-{sample}: no golden yet (UPDATE_GOLDEN=1)"));
+                    continue;
+                };
                 let diff = want
                     .data()
                     .chunks(4)
@@ -992,7 +1041,6 @@ mod tests {
                     .filter(|(x, y)| x != y)
                     .count();
                 if diff > 0 {
-                    let out = Path::new(env!("CARGO_MANIFEST_DIR")).join("target/golden-diff");
                     std::fs::create_dir_all(&out).unwrap();
                     c.pm.save_png(out.join(format!("{s}-{sample}.png")))
                         .unwrap();

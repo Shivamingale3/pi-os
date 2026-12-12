@@ -34,6 +34,8 @@ pub const INK: Rgb = 0xF2F1EC; // 17.2:1 on ground
 pub const INK2: Rgb = 0xA9AFB4; // 8.8:1
 pub const INK3: Rgb = 0x80878D; // 5.3:1, labels, 13 px minimum
 pub const MUTED: Rgb = 0x4A4E52; // "not set up" markers
+/// The Claude screensaver's accent (its working dot and usage bars); used nowhere else
+pub const CLAUDE: Rgb = 0xD97757;
 
 /// Status colours appear only for status, always with a shape and a word.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
