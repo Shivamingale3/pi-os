@@ -133,10 +133,10 @@ fn level_color(s: Status) -> theme::Rgb {
 fn label_style() -> Style {
     Style::new(Face::SemiBold, size::LABEL.0).spacing(0.06 * size::LABEL.0)
 }
-fn body() -> Style {
+pub(super) fn body() -> Style {
     Style::new(Face::Regular, size::BODY.0)
 }
-fn small() -> Style {
+pub(super) fn small() -> Style {
     Style::new(Face::Regular, size::LABEL.0)
 }
 fn mono() -> Style {
@@ -3456,11 +3456,26 @@ pub fn settings(f: &Fonts, ring: &ring::Settings, prefs: &Prefs) -> Tree {
             },
             Nav::Alerts,
         ),
+        (
+            "Screensaver",
+            match prefs.saver.kind {
+                super::saver_prefs::Kind::Off => "off".to_string(),
+                k => format!(
+                    "{} · after {}",
+                    k.label(),
+                    prefs.saver.after_label().to_lowercase()
+                ),
+            },
+            Nav::Screensaver,
+        ),
     ];
+    // a 2 × 3 grid of tiles: name, then a one-line summary (the sixth place is free for later)
     let name_style = Style::new(Face::SemiBold, size::TITLE.0);
+    let (tw, th) = ((WIDTH - GAP) / 2.0, (theme::H - M - TOP - 2.0 * GAP) / 3.0);
     for (i, (name, sub, nav)) in rows.into_iter().enumerate() {
-        let r = Rect::new(M, TOP + i as f32 * (54.0 + GAP), WIDTH, 54.0);
-        let row = b.t.add(
+        let (col, line) = ((i % 2) as f32, (i / 2) as f32);
+        let r = Rect::new(M + col * (tw + GAP), TOP + line * (th + GAP), tw, th);
+        let tile = b.t.add(
             None,
             name,
             r,
@@ -3470,32 +3485,25 @@ pub fn settings(f: &Fonts, ring: &ring::Settings, prefs: &Prefs) -> Tree {
                 border: None,
             },
         );
-        b.t.nav(row, nav);
-        b.t.pad(row, PAD_TILE);
+        b.t.nav(tile, nav);
+        b.t.pad(tile, PAD_TILE);
         let inner = r.inset(PAD_TILE);
-        let nw = b.f.width(&name_style, name);
+        let top = inner.y + (inner.h - size::TITLE.1 - MIN_GAP - size::BODY.1) / 2.0;
         b.text(
-            row,
+            tile,
             "name",
-            Rect::new(inner.x, inner.y, nw, inner.h),
+            Rect::new(inner.x, top, inner.w, size::TITLE.1),
             name,
             name_style,
             INK,
         );
-        let sx = inner.x + nw + GAP;
-        b.text_right(
-            row,
+        b.text(
+            tile,
             "summary",
-            Rect::new(sx, inner.y, inner.right() - 20.0 - GAP - sx, inner.h),
+            Rect::new(inner.x, top + size::TITLE.1 + MIN_GAP, inner.w, size::BODY.1),
             &sub,
             body(),
             INK3,
-        );
-        b.t.add(
-            Some(row),
-            "chevron",
-            Rect::new(inner.right() - 20.0, inner.cy() - 10.0, 20.0, 20.0),
-            Paint::Chevron(INK3, true),
         );
     }
     b.t
@@ -3504,7 +3512,7 @@ pub fn settings(f: &Fonts, ring: &ring::Settings, prefs: &Prefs) -> Tree {
 const ROW_LABEL_W: f32 = 136.0;
 
 /// A settings row: a label, then 2–3 choices (44 px touch targets); the chosen one is outlined.
-fn choice_row(
+pub(super) fn choice_row(
     b: &mut B,
     y: f32,
     label: &str,
@@ -3559,7 +3567,14 @@ fn choice_row(
 }
 
 /// A settings row: a label, then − value + (a side without a step left is greyed and inert).
-fn stepper_row(b: &mut B, y: f32, label: &str, value: &str, minus: Option<Nav>, plus: Option<Nav>) {
+pub(super) fn stepper_row(
+    b: &mut B,
+    y: f32,
+    label: &str,
+    value: &str,
+    minus: Option<Nav>,
+    plus: Option<Nav>,
+) {
     let row =
         b.t.add(None, label, Rect::new(M, y, WIDTH, 44.0), Paint::None);
     b.text(
@@ -3614,7 +3629,7 @@ fn stepper_row(b: &mut B, y: f32, label: &str, value: &str, minus: Option<Nav>, 
     );
 }
 
-fn settings_note(b: &mut B, y: f32, text: &str) {
+pub(super) fn settings_note(b: &mut B, y: f32, text: &str) {
     let n =
         b.t.add(None, "hint", Rect::new(M, y, WIDTH, 20.0), Paint::None);
     let w = b.f.width(&small(), text).min(WIDTH);
@@ -3628,7 +3643,7 @@ fn settings_note(b: &mut B, y: f32, text: &str) {
     );
 }
 
-fn row_y(i: usize) -> f32 {
+pub(super) fn row_y(i: usize) -> f32 {
     TOP + i as f32 * (44.0 + GAP)
 }
 

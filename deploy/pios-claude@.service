@@ -1,0 +1,58 @@
+# PiOS: tells the screen when Claude Code is working, for the Claude screensaver.
+# A template: the instance is the user who runs Claude Code, e.g. `pios-claude@alice.service`.
+# Installed by `pios setup`, which never enables it: `systemctl enable --now pios-claude@USER`.
+# It reads only Claude Code's per-session status files and, while the screensaver shows, runs
+# `claude -p /usage` (no model call) as that user every few minutes: the login stays with Claude Code.
+[Unit]
+Description=PiOS Claude Code watcher (%i)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=%i
+ExecStart=/usr/local/bin/pios claude-watch
+Environment=PIOS_CLAUDE_STATE=/run/pios-claude/state.json
+Environment=PIOS_CLAUDE_WANT=/run/pios-ui/claude-want
+# the state file for the screen (world-readable, a few hundred bytes); where `claude -p` runs
+RuntimeDirectory=pios-claude
+RuntimeDirectoryMode=0755
+StateDirectory=pios-claude
+StateDirectoryMode=0700
+Restart=on-failure
+RestartSec=10
+
+# `claude -p /usage` peaks near 180 MB for a second or two, every few minutes at most
+Nice=10
+IOSchedulingClass=idle
+CPUQuota=50%
+MemoryHigh=200M
+MemoryMax=320M
+TasksMax=64
+
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+# Claude Code keeps its state in the user's home ('-': fine if missing); nothing else there is writable
+ProtectHome=read-only
+ReadWritePaths=%h/.claude -%h/.claude.json -%h/.cache -%h/.local/state
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+KeyringMode=private
+
+[Install]
+WantedBy=multi-user.target

@@ -32,6 +32,10 @@ pub enum Screen {
     NightFace,
     Alerts,
     AlertTypes,
+    /// the Claude screensaver (only while a Claude Code session works)
+    Saver,
+    /// Settings → Screensaver
+    Screensaver,
 }
 
 impl Screen {
@@ -54,6 +58,8 @@ impl Screen {
             "nightface" => Screen::NightFace,
             "alerts" => Screen::Alerts,
             "alerttypes" => Screen::AlertTypes,
+            "saver" => Screen::Saver,
+            "screensaver" => Screen::Screensaver,
             "container" => Screen::Container(0),
             _ => return None,
         })
@@ -87,7 +93,7 @@ pub fn hist_tab_for(name: &str) -> screens::HistTab {
     }
 }
 
-pub const SCREENS: [&str; 21] = [
+pub const SCREENS: [&str; 23] = [
     "home",
     "cpu",
     "temps",
@@ -109,6 +115,8 @@ pub const SCREENS: [&str; 21] = [
     "nightface",
     "alerts",
     "alerttypes",
+    "screensaver",
+    "saver",
 ];
 
 /// The refresh icon spins at least this long, so a fast fetch is still seen to happen.
@@ -225,6 +233,9 @@ pub struct App {
     pub fan_error: Option<String>,
     /// when Refresh was tapped: its icon spins for at least REFRESH_SHOWN
     pub refreshing: Option<Instant>,
+    /// what `pios claude-watch` reports (None: not running), and the screensaver's mascots
+    pub claude: Option<crate::claude::state::State>,
+    pub sprites: Option<std::sync::Arc<super::sprite::Pack>>,
     last: HashMap<&'static str, Instant>,
     /// false for built-in samples: never fetch
     pub live: bool,
@@ -349,6 +360,7 @@ impl App {
                 Screen::Fans
             }
             Nav::Settings => Screen::Settings,
+            Nav::Screensaver => Screen::Screensaver,
             Nav::Display => Screen::Display,
             Nav::Night => Screen::Night,
             Nav::Pref(c) => {
@@ -399,7 +411,11 @@ impl App {
                 Screen::Incident(_) => Screen::History,
                 Screen::Container(_) => Screen::Services,
                 Screen::Fans => self.fans_from.take().unwrap_or(Screen::Temps),
-                Screen::Ring | Screen::Display | Screen::Night | Screen::Alerts => Screen::Settings,
+                Screen::Ring
+                | Screen::Display
+                | Screen::Night
+                | Screen::Alerts
+                | Screen::Screensaver => Screen::Settings,
                 Screen::AlertTypes => Screen::Alerts,
                 _ => Screen::Home,
             },
@@ -579,7 +595,7 @@ impl App {
             Screen::Settings | Screen::Ring | Screen::Display | Screen::Night => {}
             Screen::NightFace => {}
             Screen::Alerts => v.push(("alerts", s(5))),
-            Screen::AlertTypes => {}
+            Screen::AlertTypes | Screen::Saver | Screen::Screensaver => {}
             Screen::Container(_) => v.push(("services", s(3))),
         }
         v
@@ -811,6 +827,31 @@ impl App {
         t
     }
 
+    /// The screensaver: a mascot per working session, each its own animation (they take turns
+    /// every 20 s), then the plan's usage.
+    fn saver_tree(&self, f: &Fonts, now_ms: i64, at: &dyn Fn(i64) -> (String, String)) -> Tree {
+        let names: Vec<String> = self
+            .claude
+            .iter()
+            .flat_map(|s| s.sessions.iter().map(|x| x.project.clone()))
+            .collect();
+        let t = now_ms.max(0) as u64;
+        let frames: Vec<_> = (0..names.len().min(super::saver::MAX_SHOWN))
+            .map(|i| {
+                let pack = self.sprites.as_deref()?;
+                pack.frame(i + (t / 20_000) as usize, t + i as u64 * 333)
+            })
+            .collect();
+        super::saver::claude_saver(
+            f,
+            &names,
+            &frames,
+            self.claude.as_ref().and_then(|s| s.usage.as_ref()),
+            now_ms,
+            at,
+        )
+    }
+
     fn screen_tree(
         &self,
         f: &Fonts,
@@ -874,6 +915,12 @@ impl App {
                 at,
             ),
             Screen::AlertTypes => screens::alert_types_screen(f, &self.prefs),
+            Screen::Saver => self.saver_tree(f, now_ms, at),
+            Screen::Screensaver => super::saver::settings_screen(
+                f,
+                &self.prefs,
+                &super::saver::status_line(self.claude.as_ref()),
+            ),
             Screen::NightFace => {
                 let h = Home::build(&self.home, time, date);
                 let temp = self

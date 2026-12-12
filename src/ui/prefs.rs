@@ -64,6 +64,8 @@ pub struct Prefs {
     pub alerts: [bool; 6],
     /// index into FAN_FOR
     pub fan_for: usize,
+    /// Settings → Screensaver
+    pub saver: super::saver_prefs::SaverPrefs,
 }
 
 /// Names of `Prefs::alerts`, in order.
@@ -82,6 +84,7 @@ impl Default for Prefs {
             night_ring: NightRing::AsDay,
             alerts: [true, true, true, true, false, false],
             fan_for: 1, // 1 hour
+            saver: super::saver_prefs::SaverPrefs::default(),
         }
     }
 }
@@ -100,6 +103,8 @@ pub enum Change {
     Alert(u8, bool),
     /// how long a manual fan speed lasts (index into FAN_FOR)
     FanFor(u8),
+    /// a Screensaver setting
+    Saver(super::saver_prefs::Change),
 }
 
 fn step(i: usize, d: i8, len: usize) -> usize {
@@ -141,6 +146,7 @@ impl Prefs {
                 self.night_ring = NightRing::ALL[(i as usize).min(NightRing::ALL.len() - 1)]
             }
             Change::FanFor(i) => self.fan_for = (i as usize).min(FAN_FOR.len() - 1),
+            Change::Saver(c) => self.saver.apply(c),
             Change::Alert(i, on) => {
                 if let Some(a) = self.alerts.get_mut(i as usize) {
                     *a = on;
@@ -223,6 +229,7 @@ impl Prefs {
                 self.night_ring.key(),
                 self.fan_for
             )
+            + &self.saver.to_text()
     }
 
     pub fn parse(text: &str) -> Prefs {
@@ -258,7 +265,9 @@ impl Prefs {
                         p.night_ring = r;
                     }
                 }
-                _ => {}
+                _ => {
+                    p.saver.parse_line(k, v);
+                }
             }
         }
         p
@@ -331,6 +340,11 @@ mod tests {
             night_ring: NightRing::AsDay,
             alerts: [false, true, false, true, true, false],
             fan_for: 2,
+            saver: crate::ui::saver_prefs::SaverPrefs {
+                kind: crate::ui::saver_prefs::Kind::Off,
+                after: 3,
+                usage_every: 0,
+            },
         };
         assert_eq!(Prefs::parse(&p.to_text()), p);
         let bad = Prefs::parse("off_after=99\nnight_start=61\nclock=13\nnight=maybe\nfan_for=3\n");

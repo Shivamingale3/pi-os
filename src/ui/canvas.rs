@@ -282,6 +282,28 @@ impl<'f> Canvas<'f> {
             .stroke_path(path, &paint(c), &s, Transform::identity(), None);
     }
 
+    /// A picture scaled (nearest: pixel art stays crisp) to fit `r`, centred, standing on its bottom.
+    pub fn sprite(&mut self, r: Rect, p: &Pixmap) {
+        let (w, h) = (p.width() as f32, p.height() as f32);
+        let s = (r.w / w).min(r.h / h);
+        if !(s.is_finite() && s > 0.0) {
+            return;
+        }
+        let (x, y) = (r.x + (r.w - w * s) / 2.0, r.bottom() - h * s);
+        let paint = tiny_skia::PixmapPaint {
+            quality: tiny_skia::FilterQuality::Nearest,
+            ..Default::default()
+        };
+        self.pm.draw_pixmap(
+            0,
+            0,
+            p.as_ref(),
+            &paint,
+            Transform::from_row(s, 0.0, 0.0, s, x.round(), y.round()),
+            None,
+        );
+    }
+
     pub fn fill_rect(&mut self, r: Rect, c: Rgb) {
         if let Some(sr) = SkRect::from_xywh(r.x, r.y, r.w, r.h) {
             self.pm

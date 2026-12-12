@@ -9,6 +9,7 @@
 //!   Needs attention   double pulse every 6 s, 15 → 100 % · blink · steady
 //!   Something down    1 s blink for a minute, then the double pulse · pulse · steady
 //!   Starting          1.5 s rising ramps until data arrives
+//!   Claude working    a heartbeat (two quick beats every 2 s) while all is good; problems win
 //!   Holding Restart   fills with the hold; two flashes when it fires
 
 use std::f32::consts::TAU;
@@ -165,6 +166,8 @@ pub struct State {
     pub night: Option<super::prefs::NightRing>,
     /// shutting down: the share of containers still running (the ring fades with it)
     pub shutdown: Option<f32>,
+    /// a Claude Code session is working (shown only while all is good)
+    pub claude: bool,
 }
 
 pub const PREVIEW: Duration = Duration::from_secs(6);
@@ -205,6 +208,12 @@ pub fn pattern_level(role: Role, p: Pattern, t: f32) -> f32 {
     }
 }
 
+/// Claude working: two quick beats every 2 s, never fully off (unlike Pulse's slow 6 s).
+pub fn heartbeat(t: f32) -> f32 {
+    let x = t % 2.0;
+    0.1 + 0.9 * (bump(x, 0.25) + bump(x - 0.35, 0.25))
+}
+
 /// The ring's brightness (0–1, perceptual) at `now`.
 pub fn level(s: &State, now: Instant) -> f32 {
     use super::prefs::NightRing;
@@ -237,6 +246,7 @@ pub fn level(s: &State, now: Instant) -> f32 {
     let t = secs(s.since);
     let v = match s.status {
         Status::Good if night == Some(NightRing::Off) => return 0.0,
+        Status::Good if s.claude => heartbeat(t),
         Status::Good => pattern_level(Role::Good, s.settings.good, t),
         Status::Attention => pattern_level(Role::Attention, s.settings.attention, t),
         Status::Down => match s.settings.down {
@@ -260,6 +270,7 @@ fn animating(s: &State, now: Instant) -> bool {
     };
     let resting = s.status == Status::Good && s.night == Some(super::prefs::NightRing::Off);
     s.shutdown.is_some()
+        || (s.claude && s.status == Status::Good && !resting)
         || s.hold.is_some()
         || s.fired
             .is_some_and(|f| now.saturating_duration_since(f) < Duration::from_secs(1))
@@ -359,11 +370,26 @@ mod tests {
             preview: None,
             night: None,
             shutdown: None,
+            claude: false,
         }
     }
 
     fn at(s: &State, secs: f32) -> f32 {
         level(s, s.since + Duration::from_secs_f32(secs))
+    }
+
+    #[test]
+    fn claude_beats_only_while_all_is_good() {
+        let mut s = st(Status::Good);
+        s.claude = true;
+        let top = BRIGHTNESS[2].1;
+        assert!((at(&s, 0.125) - top).abs() < 0.01, "first beat");
+        assert!((at(&s, 0.475) - top).abs() < 0.01, "second beat");
+        assert!((at(&s, 1.0) - 0.1 * top).abs() < 0.01, "rest between");
+        assert!(animating(&s, s.since));
+        let mut problem = st(Status::Attention);
+        problem.claude = true;
+        assert_eq!(at(&problem, 1.0), at(&st(Status::Attention), 1.0));
     }
 
     #[test]

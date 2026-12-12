@@ -10,6 +10,8 @@
 //!   pios uninstall [--keep-data]     remove everything `setup` created
 //!   pios helper                      filtered Docker access (started by pios-helper.socket)
 //!   pios web                         public hostname checks every 60 s (pios-web.service)
+//!   pios claude-watch                Claude Code sessions + usage for the screensaver
+//!                                    (pios-claude@USER.service, runs as that user)
 //!   pios deploy-ssh                  forced command of the Jenkins deploy key
 //!   pios version
 //!
@@ -23,6 +25,7 @@
 mod alerts;
 mod api;
 mod checks;
+mod claude;
 mod collect;
 mod details;
 mod error;
@@ -424,6 +427,7 @@ fn main() -> ExitCode {
         Some("ui") => ui::run(&rest, &api_socket()),
         Some("helper") => helper::run(docker_socket()),
         Some("web") => web::run(),
+        Some("claude-watch") => claude::run(),
         Some("setup") => match rest.as_slice() {
             [] => setup::setup(None),
             [flag, file] if flag == "--deploy-key" => {
@@ -447,7 +451,7 @@ fn main() -> ExitCode {
         }
         _ => {
             eprintln!(
-                "usage: pios <agent|snapshot|ui|version|setup|update|uninstall|helper|web|deploy-ssh>"
+                "usage: pios <agent|snapshot|ui|version|setup|update|uninstall|helper|web|claude-watch|deploy-ssh>"
             );
             return ExitCode::from(2);
         }

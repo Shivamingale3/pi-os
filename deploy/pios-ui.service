@@ -26,6 +26,13 @@ Environment=PIOS_RING_CHANNEL=1
 Environment=PIOS_UI_STATE=/var/lib/pios-ui
 StateDirectory=pios-ui
 StateDirectoryMode=0700
+# the Claude screensaver: the watcher's state (read), the screen's request for usage (written
+# here, read by the watcher), and the mascot sprite pack (optional; a built-in robot otherwise)
+Environment=PIOS_CLAUDE_STATE=/run/pios-claude/state.json
+Environment=PIOS_CLAUDE_WANT=/run/pios-ui/claude-want
+Environment=PIOS_UI_MASCOTS=/etc/pios/mascot
+RuntimeDirectory=pios-ui
+RuntimeDirectoryMode=0755
 # '+' = these two run as root, outside the sandbox: hide the text console on the panel and let
 # pios-ui switch the backlight; on stop, give both back (the console reappears on the panel).
 ExecStartPre=+/bin/sh -c 'for v in /sys/class/vtconsole/vtcon*; do grep -q "frame buffer" "$v/name" && echo 0 > "$v/bind"; done; b=/sys/class/backlight/tft-backlight/brightness; if [ -e "$b" ]; then chgrp pios-ui "$b"; chmod g+w "$b"; echo 1 > "$b"; fi; true'
@@ -41,7 +48,7 @@ RestartSec=5
 TimeoutStopSec=60
 
 Nice=5
-CPUQuota=10%
+CPUQuota=15%
 MemoryMax=60M
 TasksMax=8
 

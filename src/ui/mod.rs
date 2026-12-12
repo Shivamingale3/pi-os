@@ -8,6 +8,8 @@
 //!
 //! Panel settings (environment): PIOS_TOUCH_MATRIX (libinput calibration, 6 numbers),
 //! PIOS_BACKLIGHT (sysfs brightness file). Screen-off and night times are in Settings → Display / Night.
+//! Screensaver: PIOS_CLAUDE_STATE / PIOS_CLAUDE_WANT (`pios claude-watch`'s files),
+//! PIOS_UI_MASCOTS (a folder of mascot GIFs on the Pi; none ship with PiOS).
 
 pub mod app;
 pub mod canvas;
@@ -18,7 +20,11 @@ pub mod panel;
 pub mod prefs;
 pub mod ring;
 pub mod samples;
+pub mod saver;
+pub mod saver_link;
+pub mod saver_prefs;
 pub mod screens;
+pub mod sprite;
 pub mod theme;
 pub mod touch;
 
@@ -33,6 +39,13 @@ use canvas::Fonts;
 use home::{Data, OpenIncident};
 
 const API_TIMEOUT: Duration = Duration::from_secs(2);
+
+/// A path from the environment, else `default`.
+fn env_or(name: &str, default: &str) -> PathBuf {
+    std::env::var_os(name)
+        .filter(|v| !v.is_empty())
+        .map_or_else(|| PathBuf::from(default), PathBuf::from)
+}
 
 /// (time "12:04 PM", date "Wed 18 Nov") in local time.
 pub fn local_now() -> (String, String) {
@@ -582,6 +595,11 @@ pub fn run(args: &[String], socket: &Path) -> Result<()> {
                     .and_then(|v| v.parse().ok())
                     .unwrap_or(1),
                 state_dir: std::env::var_os("PIOS_UI_STATE")
+                    .filter(|v| !v.is_empty())
+                    .map(PathBuf::from),
+                claude_state: env_or("PIOS_CLAUDE_STATE", crate::claude::state::STATE_FILE),
+                claude_want: env_or("PIOS_CLAUDE_WANT", crate::claude::state::WANT_FILE),
+                mascots: std::env::var_os("PIOS_UI_MASCOTS")
                     .filter(|v| !v.is_empty())
                     .map(PathBuf::from),
             },
