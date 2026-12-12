@@ -294,7 +294,11 @@ pub fn run(o: Options, fonts: &Fonts) -> Result<()> {
         // Claude at work: the screensaver after its idle time (it wins over dark and night);
         // when the work ends, Home, which then follows its own timers from now
         let saver = claude_working(&app) && !booting;
-        work_since = if saver { work_since.or(Some(now)) } else { None };
+        work_since = if saver {
+            work_since.or(Some(now))
+        } else {
+            None
+        };
         let touched = work_since.is_some_and(|t| last_touch > t);
         if saver
             && app.screen() != Screen::Saver

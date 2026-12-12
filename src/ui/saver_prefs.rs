@@ -193,11 +193,18 @@ mod tests {
         now.apply(Change::After(-5));
         assert_eq!(now.after_label(), "Now");
         assert!(now.wait(false).is_zero(), "at once when the work starts");
-        assert_eq!(now.wait(true), NOW_AFTER_TOUCH, "a tap keeps the panel usable");
+        assert_eq!(
+            now.wait(true),
+            NOW_AFTER_TOUCH,
+            "a tap keeps the panel usable"
+        );
         assert_eq!(p.wait(true), p.after());
         let mut long = SaverPrefs::default();
         long.apply(Change::Keep(9));
-        assert_eq!((long.keep_label(), long.keep().as_secs()), ("10 min".into(), 600));
+        assert_eq!(
+            (long.keep_label(), long.keep().as_secs()),
+            ("10 min".into(), 600)
+        );
         p.apply(Change::Keep(-1));
         assert_eq!((p.keep_label(), p.keep().as_secs()), ("30 s".into(), 30));
         p.apply(Change::Keep(-5));
