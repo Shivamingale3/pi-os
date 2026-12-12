@@ -115,7 +115,7 @@ pub fn bounds(frames: &[Vec<u8>], w: u32, h: u32) -> Option<(u32, u32, u32, u32)
             }
         }
     }
-    (x1 > x0 && y1 > y0).then_some((x0, y0, x1 - x0, y1 - y0))
+    (x1 > x0 && y1 > y0).then(|| (x0, y0, x1 - x0, y1 - y0))
 }
 
 /// Crops `src` (w wide) to `b` and scales it (nearest) to fit `max_h` tall.
