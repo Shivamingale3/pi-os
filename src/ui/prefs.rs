@@ -344,6 +344,7 @@ mod tests {
                 kind: crate::ui::saver_prefs::Kind::Off,
                 after: 3,
                 usage_every: 0,
+                keep: 1,
             },
         };
         assert_eq!(Prefs::parse(&p.to_text()), p);

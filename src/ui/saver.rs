@@ -13,7 +13,7 @@
 use super::canvas::{Face, Fonts, Style};
 use super::layout::{Nav, Paint, Rect, Tree};
 use super::prefs::{Change, Prefs};
-use super::saver_prefs::{self, AFTER, Kind, USAGE_EVERY};
+use super::saver_prefs::{self, AFTER, KEEP, Kind, USAGE_EVERY};
 use super::screens::{B, body, choice_row, row_y, settings_note, stepper_row};
 use super::sprite::Frame;
 use super::theme::{self, GAP, INK, INK2, INK3, PAD_TILE, size};
@@ -246,12 +246,15 @@ pub fn settings_screen(f: &Fonts, p: &Prefs, status: &str) -> Tree {
             saver_prefs::Change::UsageEvery,
         ),
     );
-    settings_note(&mut b, row_y(3), status);
-    settings_note(
+    stepper_row(
         &mut b,
-        row_y(3) + 28.0,
-        "Only while Claude works · beats night face and screen off",
+        row_y(3),
+        "Keep after work",
+        &sp.keep_label(),
+        step(sp.keep, KEEP.len(), -1, saver_prefs::Change::Keep),
+        step(sp.keep, KEEP.len(), 1, saver_prefs::Change::Keep),
     );
+    settings_note(&mut b, row_y(4) + 4.0, status);
     b.t
 }
 

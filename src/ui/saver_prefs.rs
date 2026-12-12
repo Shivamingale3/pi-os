@@ -1,11 +1,15 @@
 //! Settings → Screensaver: which screensaver (Off, Claude; more kinds can join the list),
-//! how long without a touch before it starts, and how often the Claude one reads usage.
+//! how long without a touch before it starts, how long it stays after the work pauses, and how
+//! often the Claude one reads usage.
 //! Saved with the other screen settings (prefs.rs), as `saver*` lines.
 
 /// "Start after" steps, minutes without a touch.
 pub const AFTER: [u32; 5] = [1, 2, 5, 10, 15];
 /// "Usage refresh" steps, minutes (only while the Claude screensaver shows).
 pub const USAGE_EVERY: [u32; 4] = [1, 2, 5, 10];
+/// "Keep after work" steps, seconds: Claude Code goes idle for a moment between steps of one
+/// task; the screensaver (and the ring's beat) stays that long after the last working moment.
+pub const KEEP: [u32; 4] = [0, 30, 60, 120];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
@@ -37,6 +41,8 @@ pub struct SaverPrefs {
     pub after: usize,
     /// index into USAGE_EVERY
     pub usage_every: usize,
+    /// index into KEEP
+    pub keep: usize,
 }
 
 impl Default for SaverPrefs {
@@ -45,6 +51,7 @@ impl Default for SaverPrefs {
             kind: Kind::Claude,
             after: 1,       // 2 min
             usage_every: 1, // 2 min
+            keep: 2,        // 1 min
         }
     }
 }
@@ -55,6 +62,7 @@ pub enum Change {
     Kind(u8),
     After(i8),
     UsageEvery(i8),
+    Keep(i8),
 }
 
 fn step(i: usize, d: i8, len: usize) -> usize {
@@ -69,6 +77,7 @@ impl SaverPrefs {
             Change::UsageEvery(d) => {
                 self.usage_every = step(self.usage_every, d, USAGE_EVERY.len())
             }
+            Change::Keep(d) => self.keep = step(self.keep, d, KEEP.len()),
         }
     }
 
@@ -80,6 +89,18 @@ impl SaverPrefs {
         std::time::Duration::from_secs(
             USAGE_EVERY[self.usage_every.min(USAGE_EVERY.len() - 1)] as u64 * 60,
         )
+    }
+
+    pub fn keep(&self) -> std::time::Duration {
+        std::time::Duration::from_secs(KEEP[self.keep.min(KEEP.len() - 1)] as u64)
+    }
+
+    pub fn keep_label(&self) -> String {
+        match KEEP[self.keep.min(KEEP.len() - 1)] {
+            0 => "Off".into(),
+            s if s < 60 => format!("{s} s"),
+            s => format!("{} min", s / 60),
+        }
     }
 
     pub fn after_label(&self) -> String {
@@ -95,10 +116,11 @@ impl SaverPrefs {
 
     pub fn to_text(self) -> String {
         format!(
-            "saver={}\nsaver_after={}\nsaver_usage={}\n",
+            "saver={}\nsaver_after={}\nsaver_usage={}\nsaver_keep={}\n",
             self.kind.key(),
             self.after,
-            self.usage_every
+            self.usage_every,
+            self.keep
         )
     }
 
@@ -119,6 +141,11 @@ impl SaverPrefs {
             "saver_usage" => {
                 if let Some(i) = n.filter(|i| *i < USAGE_EVERY.len()) {
                     self.usage_every = i;
+                }
+            }
+            "saver_keep" => {
+                if let Some(i) = n.filter(|i| *i < KEEP.len()) {
+                    self.keep = i;
                 }
             }
             _ => return false,
@@ -144,6 +171,12 @@ mod tests {
         }
         assert_eq!(p.after(), std::time::Duration::from_secs(15 * 60));
         assert_eq!(p.usage_every(), std::time::Duration::from_secs(60));
+        assert_eq!(p.keep_label(), "1 min");
+        p.apply(Change::Keep(-1));
+        assert_eq!((p.keep_label(), p.keep().as_secs()), ("30 s".into(), 30));
+        p.apply(Change::Keep(-5));
+        assert_eq!((p.keep_label(), p.keep().as_secs()), ("Off".into(), 0));
+        p.apply(Change::Keep(1));
         p.apply(Change::Kind(0));
         assert_eq!(p.kind, Kind::Off);
         p.apply(Change::Kind(9));

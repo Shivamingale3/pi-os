@@ -121,7 +121,8 @@ an animated screensaver: one mascot per working session (up to 4) with its proje
 the 5-hour and weekly usage. The LED ring beats white while all is well.
 
 - **When**: after the *Start after* time without a touch (Settings → Screensaver: 1–15 min), even
-  over screen-off and the night face. A tap goes Home; when the work ends, Home comes back.
+  over screen-off and the night face. A tap goes Home; when the work ends (after *Keep after work*,
+  0–2 min, which bridges Claude Code's short idle moments between steps), Home comes back.
 - **How**: `pios claude-watch` runs as the Claude Code user (`pios-claude@USER.service`, installed
   by `pios setup` but never enabled: `systemctl enable --now pios-claude@USER`). It reads only
   Claude Code's per-session status files (`~/.claude/sessions/<pid>.json`, checked against the live
